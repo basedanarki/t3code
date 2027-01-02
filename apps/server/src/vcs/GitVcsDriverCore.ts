@@ -79,6 +79,7 @@ import {
   WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
 } from "./VcsProcess.ts";
 import { makeWorktreeCheckoutCache, runPostCheckoutHook } from "./worktreeCheckoutCache.ts";
+import { cloneWorktreeNodeModules } from "./worktreeNodeModulesClone.ts";
 import {
   linkedAdminDir,
   PAUSED_OPERATION_STATES,
@@ -11428,6 +11429,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     );
 
     yield* updateWorktreeSubmodules(worktreePath, options);
+
+    const prefixParts = prefix.stdout.trim().split("/").filter(Boolean);
+    const rootPath = path.resolve(input.cwd, ...prefixParts.map(() => ".."));
+    const sourceRoot = yield* fileSystem
+      .realPath(rootPath)
+      .pipe(Effect.orElseSucceed(() => rootPath));
+    yield* cloneWorktreeNodeModules({ sourceRoot, targetRoot: worktreePath }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
 
     // Git re-reads only the files a cloned checkout had to write, so its refresh can come later.
     // A full checkout refreshes before the worktree is returned: a refresh holds index.lock, so
